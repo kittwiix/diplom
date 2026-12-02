@@ -371,4 +371,4 @@ android/         app/
  [-1.280000e-04,  0.000000e+00,  1.000000e+00]]
 ```
 
-Скрипт восстановления: `docs/experiments/m0/homography_check.py` (numpy + PIL, без OpenCV).
+Скрипт восстановления: `docs/m0/homography_check.py` (numpy + PIL, без OpenCV).

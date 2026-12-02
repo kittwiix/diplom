@@ -47,7 +47,7 @@ python -m rectif.cli -i ../photo.jpeg -o ../out/photo_rect.jpg \
 ```bash
 cd python
 python tools/try_photo.py path/to/photo.jpg    # одно фото
-python tools/try_photo.py ../data/samples      # вся папка
+python tools/try_photo.py ../photos      # вся папка
 ```
 
 В `out/try/<имя>/` появятся: `_rectified.jpg` (результат), `_overlay.jpg` (найденные кромки, вертикали, горизонтали),
@@ -64,15 +64,15 @@ python tools/try_photo.py ../data/samples      # вся папка
 
 ## Android-приложение (без нейросетей)
 
-`android/` — простое приложение: фото из галереи -> разметка кромок полок (красные линии + зелёные
+`app/` — простое приложение: фото из галереи -> разметка кромок полок (красные линии + зелёные
 горизонтали) и выпрямленный кадр. Без интернета, без моделей.
-Ядро (`android/app/src/com/example/shelfrect/rect/`) — порт пайплайна на Java: те же кромки полок,
+Ядро (`app/src/`) — порт пайплайна на Java: те же кромки полок,
 точка схода, гомография и варп (проверено на тех же фото: остаточный угол 0.07-0.33°, ~250 мс).
 
 Сборка APK без Gradle (нужны только SDK build-tools и JDK):
 
 ```bash
-cd android
+cd app
 ./build_apk.sh proto   # прототип: чёрные углы видны  -> build/apk/ShelfRect.apk
 ./build_apk.sh crop    # с обрезкой пустых углов      -> build/apk/ShelfRect_crop.apk
 adb install -r build/apk/ShelfRect.apk
@@ -86,12 +86,16 @@ minSdk 24 (Android 7.0), targetSdk 34, подпись debug.
 ## Структура
 
 ```
-docs/       PLAN.md, experiments/m0 (анализ эталонных пар)
-python/
+photos/     тестовые фото (4 шт.)
+app/        Android-приложение (Java, без Gradle)
+  src/      MainActivity.java, ShelfRect.java, Geo.java, BuildFlags.java
+  res/      layout, строки, иконка
+  tools/    JavaRectTest.java — проверка того же кода на компьютере
+  build_apk.sh
+python/     прототип и эксперименты
   rectif/   imageops, lines, geometry, warp, pipeline, debug, io, cli
-  tools/    demo_stage1.py, make_report.py, try_photo.py, (далее) label_tool.html, make_synthetic.py
+  tools/    demo_stage1.py, make_report.py, try_photo.py, make_logic.py
   tests/    test_geometry.py, test_pipeline.py
-ml/         (далее) обучение модели
-models/     (далее) onnx + manifest
-android/    приложение (Java, без Gradle): app/, tools/JavaRectTest.java, build_apk.sh
+docs/       PLAN.md, m0/ (анализ эталонных пар)
+out/        результаты прогонов (не в git)
 ```

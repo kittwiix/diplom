@@ -16,7 +16,7 @@ from rectif.io import load_image
 from rectif.pipeline import analyze, crop_cells, rectify
 
 SRC = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)),
-                                   "..", "..", "data", "samples"))
+                                   "..", "..", "photos"))
 OUT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)),
                                    "..", "..", "out", "stage1"))
 

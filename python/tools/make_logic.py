@@ -16,7 +16,7 @@ from rectif.pipeline import analyze, rectify
 from rectif.warp import warp_perspective
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
-SRC = os.path.join(ROOT, "data", "samples", "photo_2.jpeg")
+SRC = os.path.join(ROOT, "photos", "photo_2.jpeg")
 OUT = os.path.join(ROOT, "out", "logic")
 
 FONTS = (r"C:/Windows/Fonts/arial.ttf", r"C:/Windows/Fonts/segoeui.ttf")
