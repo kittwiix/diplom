@@ -242,16 +242,19 @@ MVP-модель `shelf_quad_v1.onnx`: вход тот же, выход `quad [1
 ## 6. Структура репозитория (предложение)
 
 ```
-docs/            PLAN.md, THEORY.md, SPEC-model-io.md, experiments/
-data/            raw/, synthetic/, labels/, splits/   (вне git)
-python/
-  rectif/        geometry.py warp.py frame.py detectors.py pipeline.py metrics.py io.py cli.py
-  tools/         label_tool.html, make_synthetic.py, export_onnx.py, eval.py, compare_opencv.py (dev)
-  tests/         test_geometry.py test_warp.py test_golden.py
-ml/              dataset.py model.py losses.py train.py configs/ export_onnx.py
-models/          stub.onnx shelf_lines_v1.onnx shelf_lines_v1_int8.onnx manifest.json
-java/            settings.gradle.kts build.gradle.kts core/ cli/
-android/         app/
+photos/          тестовые фото (4 шт.)
+app/             Android-приложение (Java, без Gradle)
+  src/           MainActivity.java, ShelfRect.java, Geo.java, BuildFlags.java
+  res/           layout, строки, иконка
+  tools/         JavaRectTest.java (проверка на компьютере)
+  build_apk.sh   ./build_apk.sh proto|crop
+python/          прототип и эксперименты
+  rectif/        imageops lines geometry warp pipeline debug io
+  tools/         demo_stage1.py, make_report.py, try_photo.py, make_logic.py
+  tests/         test_geometry.py, test_pipeline.py
+docs/            PLAN.md, m0/ (анализ эталонных пар)
+out/             результаты прогонов (не в git)
+ml/, models/     (далее) обучение и ONNX
 ```
 
 ---
