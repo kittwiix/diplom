@@ -29,6 +29,21 @@ public final class ShelfRect {
         public String note = "";
     }
 
+    /** Один кадр раскадровки. */
+    public static final class Step {
+        public final String title;
+        public final int[] argb;
+        public final int width;
+        public final int height;
+
+        Step(String title, int[] argb, int width, int height) {
+            this.title = title;
+            this.argb = argb;
+            this.width = width;
+            this.height = height;
+        }
+    }
+
     private static final class Line {
         double a;
         double b;
@@ -54,6 +69,11 @@ public final class ShelfRect {
     }
 
     public static Result rectify(int[] src, int w, int h, int maxSide) {
+        return rectify(src, w, h, maxSide, null);
+    }
+
+    /** Если steps != null — собираем промежуточные картинки (раскадровку). */
+    public static Result rectify(int[] src, int w, int h, int maxSide, List<Step> steps) {
         Result res = new Result();
         res.argb = src;
         res.width = w;
@@ -68,8 +88,22 @@ public final class ShelfRect {
         int wh = Math.max(32, (int) Math.round(h * sw));
 
         float[] gray = resizeGray(src, w, h, ww, wh);
-        float[] resp = horizontalResponse(gray, ww, wh);
+        float[] blurred = blur(gray, ww, wh);
+        float[] resp = response(blurred, ww, wh);
         List<Line> rails = detectLines(resp, ww, wh);
+
+        int[] work = null;
+        if (steps != null) {
+            work = scaleArgb(src, w, h, ww, wh);
+            addStep(steps, "1. Оригинал " + w + "x" + h + " -> " + ww + "x" + wh, work, ww, wh);
+            addStep(steps, "2. Серое: 0.299R + 0.587G + 0.114B", grayToArgb(gray, ww, wh), ww, wh);
+            addStep(steps, "3. Размытие 3x3 (два прохода)", grayToArgb(blurred, ww, wh), ww, wh);
+            addStep(steps, "4. Только горизонтальные края: max(0, |gy| - 0.5|gx|)",
+                    respToArgb(resp, ww, wh), ww, wh);
+            addStep(steps, "5. Прямые полок (RANSAC): " + rails.size(),
+                    railsOnArgb(work, ww, wh, rails), ww, wh);
+        }
+
         res.rails = rails.size();
         res.cells = Math.max(0, rails.size() - 1);
         double minAng = 1e9;
@@ -105,6 +139,10 @@ public final class ShelfRect {
             }
             ha[6] = l[0];
             ha[8] = l[2];
+        }
+
+        if (steps != null && work != null) {
+            steps.add(affineStep(work, ww, wh, ha));
         }
 
         double[] angs = new double[rails.size()];
@@ -169,7 +207,108 @@ public final class ShelfRect {
         if (!res.ok) {
             res.note = "low confidence";
         }
+        if (steps != null) {
+            addStep(steps, "7. Итог: доворот + обрезка пустых углов", res.argb, res.width, res.height);
+        }
         return res;
+    }
+
+    private static int[] grayToArgb(float[] g, int w, int h) {
+        int[] out = new int[w * h];
+        for (int i = 0; i < out.length; i++) {
+            int v = (int) Math.round(Math.max(0f, Math.min(1f, g[i])) * 255f);
+            out[i] = 0xFF000000 | (v << 16) | (v << 8) | v;
+        }
+        return out;
+    }
+
+    private static int[] respToArgb(float[] r, int w, int h) {
+        float max = 1e-6f;
+        for (float v : r) {
+            if (v > max) {
+                max = v;
+            }
+        }
+        int[] out = new int[w * h];
+        for (int i = 0; i < out.length; i++) {
+            int v = (int) Math.round(Math.max(0f, Math.min(1f, r[i] / max)) * 255f);
+            out[i] = 0xFF000000 | (v << 16) | (v << 8) | v;
+        }
+        return out;
+    }
+
+    private static int[] railsOnArgb(int[] base, int w, int h, List<Line> rails) {
+        int[] out = base.clone();
+        int lw = Math.max(2, Math.round(Math.min(w, h) / 300f));
+        for (Line ln : rails) {
+            drawLine(out, w, h, 0, (int) Math.round(ln.b), w - 1,
+                    (int) Math.round(ln.a * (w - 1) + ln.b), 0xFFFF2A2A, lw);
+        }
+        return out;
+    }
+
+    // ----------------------------------------------------------- раскадровка
+    private static void addStep(List<Step> steps, String title, int[] argb, int w, int h) {
+        steps.add(scaledStep(title, argb, w, h));
+    }
+
+    private static Step scaledStep(String title, int[] argb, int w, int h) {
+        int maxW = 720;
+        if (w > maxW) {
+            int nh = Math.max(1, (int) Math.round(h * (double) maxW / w));
+            argb = scaleArgb(argb, w, h, maxW, nh);
+            w = maxW;
+            h = nh;
+        }
+        return new Step(title, argb, w, h);
+    }
+
+    private static Step affineStep(int[] work, int w, int h, double[] ha) {
+        double minX = 1e18, minY = 1e18, maxX = -1e18, maxY = -1e18;
+        double[][] corners = {{0, 0}, {w, 0}, {w, h}, {0, h}};
+        for (double[] c : corners) {
+            double[] q = Geo.apply(ha, c[0], c[1]);
+            minX = Math.min(minX, q[0]);
+            maxX = Math.max(maxX, q[0]);
+            minY = Math.min(minY, q[1]);
+            maxY = Math.max(maxY, q[1]);
+        }
+        double spanX = maxX - minX;
+        double spanY = maxY - minY;
+        double sc = Math.min(1.0, 900.0 / Math.max(spanX, spanY));
+        double[] hf = Geo.mul(Geo.scaling(sc), Geo.mul(Geo.translation(-minX, -minY), ha));
+        int ow = Math.max(1, (int) Math.round(spanX * sc));
+        int oh = Math.max(1, (int) Math.round(spanY * sc));
+        int[] img = warp(work, w, h, hf, ow, oh);
+        return scaledStep("6. Аффинная ректификация: веер -> параллельные", img, ow, oh);
+    }
+
+    private static int[] scaleArgb(int[] src, int w, int h, int nw, int nh) {
+        int[] out = new int[nw * nh];
+        for (int y = 0; y < nh; y++) {
+            double sy = (y + 0.5) * h / nh - 0.5;
+            int y0 = (int) Math.floor(sy);
+            double ay = sy - y0;
+            y0 = Math.max(0, Math.min(y0, h - 1));
+            int y1 = Math.min(y0 + 1, h - 1);
+            for (int x = 0; x < nw; x++) {
+                double sx = (x + 0.5) * w / nw - 0.5;
+                int x0 = (int) Math.floor(sx);
+                double ax = sx - x0;
+                x0 = Math.max(0, Math.min(x0, w - 1));
+                int x1 = Math.min(x0 + 1, w - 1);
+                out[y * nw + x] = bilinearArgb(src[y0 * w + x0], src[y0 * w + x1],
+                        src[y1 * w + x0], src[y1 * w + x1], ax, ay);
+            }
+        }
+        return out;
+    }
+
+    private static int bilinearArgb(int p00, int p01, int p10, int p11, double ax, double ay) {
+        int r = bil((p00 >> 16) & 255, (p01 >> 16) & 255, (p10 >> 16) & 255, (p11 >> 16) & 255, ax, ay);
+        int g = bil((p00 >> 8) & 255, (p01 >> 8) & 255, (p10 >> 8) & 255, (p11 >> 8) & 255, ax, ay);
+        int b = bil(p00 & 255, p01 & 255, p10 & 255, p11 & 255, ax, ay);
+        return 0xFF000000 | (r << 16) | (g << 8) | b;
     }
 
     // ---------------------------------------------------------------- вывод
@@ -267,8 +406,11 @@ public final class ShelfRect {
         return out;
     }
 
-    private static float[] horizontalResponse(float[] gray, int w, int h) {
-        float[] b = boxBlur(boxBlur(gray, w, h), w, h);
+    private static float[] blur(float[] gray, int w, int h) {
+        return boxBlur(boxBlur(gray, w, h), w, h);
+    }
+
+    private static float[] response(float[] b, int w, int h) {
         float[] r = new float[w * h];
         for (int y = 1; y < h - 1; y++) {
             for (int x = 1; x < w - 1; x++) {
