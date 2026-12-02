@@ -12,3 +12,4 @@ docs/CHEATSHEET.md
 android/build/
 *.keystore
 *.apk
+docs/ARCHITECTURE.md
