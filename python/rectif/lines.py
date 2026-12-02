@@ -122,19 +122,17 @@ def _ransac_lines(pts, span, tol=2.0, slope_limit=0.6, iters=1200,
         b_all = P[i1, 1] - a_all * P[i1, 0]
         d_all = np.abs(P[:, 1][:, None] - (P[:, 0][:, None] * a_all[None, :] + b_all[None, :]))
         inl_all = (d_all < tol) & ok[None, :]
-        scores = inl_all.T.astype(np.float32) @ P[:, 2].astype(np.float32)
+        scores = inl_all.sum(axis=0)
         k = int(np.argmax(scores))
         if not ok[k]:
             break
         a, b = float(a_all[k]), float(b_all[k])
         inl = inl_all[:, k].copy()
-        for _ in range(3):
-            n_in = int(inl.sum())
-            if n_in < 2:
-                break
+        n_in = int(inl.sum())
+        if n_in >= 2:
+            # одно уточнение обычным МНК по всем согласным точкам
             X = np.column_stack([P[inl, 0], np.ones(n_in)])
-            W = P[inl, 2]
-            coef, *_ = np.linalg.lstsq(X * W[:, None], P[inl, 1] * W, rcond=None)
+            coef, *_ = np.linalg.lstsq(X, P[inl, 1], rcond=None)
             a, b = float(coef[0]), float(coef[1])
             inl = np.abs(P[:, 1] - (a * P[:, 0] + b)) < tol
 
@@ -148,7 +146,7 @@ def _ransac_lines(pts, span, tol=2.0, slope_limit=0.6, iters=1200,
             alive[idx[inl]] = False
             continue
         lines.append(LineFit(a=a, b=b, angle_deg=float(np.degrees(np.arctan(a))),
-                             support=float(P[inl, 2].sum()), inliers=int(inl.sum()),
+                             support=float(inl.sum()), inliers=int(inl.sum()),
                              coverage=cov, peak=float(P[inl, 2].max()),
                              points=P[inl, :2].copy()))
         alive[idx[inl]] = False

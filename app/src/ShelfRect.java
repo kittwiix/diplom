@@ -561,7 +561,7 @@ public final class ShelfRect {
                     boolean in = Math.abs(pt.y - (a * pt.x + b)) < TOL;
                     inl[j] = in;
                     if (in) {
-                        score += pt.z;
+                        score += 1.0;
                     }
                 }
                 if (score > bestScore) {
@@ -577,28 +577,26 @@ public final class ShelfRect {
             double a = ba;
             double b = bb;
             boolean[] cur = bestMask;
-            for (int it = 0; it < 3; it++) {
-                double sw = 0, sx = 0, sy = 0, sxx = 0, sxy = 0;
-                for (int j = 0; j < m; j++) {
-                    if (!cur[j]) {
-                        continue;
-                    }
-                    Pt pt = pts.get(idx[j]);
-                    sw += pt.z;
-                    sx += pt.z * pt.x;
-                    sy += pt.z * pt.y;
-                    sxx += pt.z * pt.x * pt.x;
-                    sxy += pt.z * pt.x * pt.y;
+            double s = 0, sx = 0, sy = 0, sxx = 0, sxy = 0;
+            for (int j = 0; j < m; j++) {
+                if (!cur[j]) {
+                    continue;
                 }
-                double det = sw * sxx - sx * sx;
-                if (Math.abs(det) > 1e-9) {
-                    a = (sw * sxy - sx * sy) / det;
-                    b = (sy - a * sx) / sw;
-                }
-                for (int j = 0; j < m; j++) {
-                    Pt pt = pts.get(idx[j]);
-                    cur[j] = Math.abs(pt.y - (a * pt.x + b)) < TOL;
-                }
+                Pt pt = pts.get(idx[j]);
+                s += 1.0;
+                sx += pt.x;
+                sy += pt.y;
+                sxx += pt.x * pt.x;
+                sxy += pt.x * pt.y;
+            }
+            double det = s * sxx - sx * sx;
+            if (Math.abs(det) > 1e-9) {
+                a = (s * sxy - sx * sy) / det;
+                b = (sy - a * sx) / s;
+            }
+            for (int j = 0; j < m; j++) {
+                Pt pt = pts.get(idx[j]);
+                cur[j] = Math.abs(pt.y - (a * pt.x + b)) < TOL;
             }
             int cnt = 0;
             double support = 0;
@@ -611,7 +609,7 @@ public final class ShelfRect {
                 }
                 Pt pt = pts.get(idx[j]);
                 cnt++;
-                support += pt.z;
+                support += 1.0;
                 strips.add(pt.strip);
                 xmin = Math.min(xmin, pt.x);
                 xmax = Math.max(xmax, pt.x);
@@ -637,32 +635,28 @@ public final class ShelfRect {
         return out;
     }
 
+    /** Точка схода горизонталей: медиана попарных пересечений кромок. */
     private static double vpX(List<Line> rails) {
-        double a00 = 0, a01 = 0, a11 = 0, b0 = 0, b1 = 0;
-        for (Line ln : rails) {
-            double l0 = ln.a;
-            double l1 = -1.0;
-            double l2 = ln.b;
-            double nl = Math.sqrt(l0 * l0 + l1 * l1);
-            double wt = Math.sqrt(Math.max(ln.support, 1e-6));
-            double p = wt * l0 / nl;
-            double q = wt * l1 / nl;
-            double rr = wt * l2 / nl;
-            a00 += p * p;
-            a01 += p * q;
-            a11 += q * q;
-            b0 -= p * rr;
-            b1 -= q * rr;
+        int n = rails.size();
+        double[] xs = new double[n * (n - 1) / 2];
+        int k = 0;
+        for (int i = 0; i < n; i++) {
+            for (int j = i + 1; j < n; j++) {
+                double da = rails.get(i).a - rails.get(j).a;
+                if (Math.abs(da) < 1.0e-4) {
+                    continue;
+                }
+                double x = (rails.get(j).b - rails.get(i).b) / da;
+                if (Double.isFinite(x) && Math.abs(x) < 1.0e7) {
+                    xs[k++] = x;
+                }
+            }
         }
-        double det = a00 * a11 - a01 * a01;
-        if (Math.abs(det) < 1e-9) {
+        if (k == 0) {
             return Double.NaN;
         }
-        double x = (b0 * a11 - b1 * a01) / det;
-        if (!Double.isFinite(x) || Math.abs(x) > 1e7) {
-            return Double.NaN;
-        }
-        return x;
+        Arrays.sort(xs, 0, k);
+        return xs[k / 2];
     }
 
     /** Наибольший прямоугольник выхода, целиком попадающий в исходный кадр. */

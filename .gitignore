@@ -12,3 +12,6 @@ app/build/
 
 # personal notes (not in git)
 _notes/
+
+# debug images from step pipeline
+step*.jpg

@@ -194,19 +194,22 @@ def line_angle_after(H: np.ndarray, a: float, b: float, extent: float, kind: str
 
 
 def vp_from_lines(lines, kind: str = "h") -> np.ndarray:
-    """Точка схода семейства прямых (взвешенный МНК: l_i . v = 0)."""
-    A = []
-    for ln in lines:
-        if kind == "h":
-            v = np.array([ln.a, -1.0, ln.b], dtype=np.float64)
-        else:
-            v = np.array([1.0, -ln.a, -ln.b], dtype=np.float64)
-        A.append(v / np.linalg.norm(v) * np.sqrt(max(float(ln.support), 1e-6)))
-    A = np.asarray(A)
-    if len(A) < 2:
+    """Точка схода: медиана попарных пересечений прямых."""
+    if len(lines) < 2:
         return np.array([0.0, 0.0, 1.0])
-    _, _, vt = np.linalg.svd(A, full_matrices=False)
-    return vt[-1]
+    vals = []
+    for i in range(len(lines)):
+        for j in range(i + 1, len(lines)):
+            da = lines[i].a - lines[j].a
+            if abs(da) < 1e-4:
+                continue
+            t = (lines[j].b - lines[i].b) / da
+            if np.isfinite(t) and abs(t) < 1e7:
+                vals.append(t)
+    if not vals:
+        return np.array([0.0, 0.0, 1.0])
+    t = float(np.median(vals))
+    return np.array([t, 0.0, 1.0]) if kind == "h" else np.array([0.0, t, 1.0])
 
 
 def circular_mean_mod180(angles_deg) -> float:
@@ -215,21 +218,16 @@ def circular_mean_mod180(angles_deg) -> float:
 
 
 def rectifying_homography(rails, verticals, width: float, height: float, use_vertical_vp=None):
-    """Гомография ректификации полки по точкам схода.
+    """Гомография ректификации полки по точке схода горизонталей.
 
-    1. ТС горизонталей (полки) vx;  ТС вертикалей vy (или допущение «вертикали вертикальны»).
-    2. Линия бесконечности l = vx x vy -> аффинная ректификация (Ha с третьей строкой l).
-    3. В выправленном кадре полки уже параллельны; аффинное преобразование по двум направлениям
+    1. ТС горизонталей (полки) vx.
+    2. Вертикали считаем вертикальными: vy = (0, 1, 0).
+    3. Линия бесконечности l = vx x vy -> аффинная ректификация (Ha с третьей строкой l).
+    4. В выправленном кадре полки уже параллельны; аффинное преобразование по двум направлениям
        доводит их до осей (убирает остаточный скос/анизотропию).
     """
     vx = vp_from_lines(rails, "h")
-    if use_vertical_vp is None:
-        # ТС вертикалей используем только при достаточной поддержке:
-        # две короткие вертикальные линии дают численно неустойчивую ТС
-        use_vertical_vp = len(verticals) >= 4 and max(
-            [getattr(v, "coverage", 0.0) for v in verticals] + [0.0]
-        ) >= 0.4
-    vy = vp_from_lines(verticals, "v") if use_vertical_vp else np.array([0.0, 1.0, 0.0])
+    vy = np.array([0.0, 1.0, 0.0])
 
     l = np.cross(vx, vy)
     l = l / np.linalg.norm(l)
@@ -241,10 +239,7 @@ def rectifying_homography(rails, verticals, width: float, height: float, use_ver
     Ha[2, :] = l
 
     ang_h = circular_mean_mod180([line_angle_after(Ha, r.a, r.b, width, "h") for r in rails])
-    if use_vertical_vp:
-        ang_v = circular_mean_mod180([line_angle_after(Ha, r.a, r.b, height, "v") for r in verticals])
-    else:
-        ang_v = 90.0
+    ang_v = 90.0
 
     try:
         H = affine_from_directions(ang_h, ang_v) @ Ha
@@ -257,7 +252,7 @@ def rectifying_homography(rails, verticals, width: float, height: float, use_ver
         "line_at_infinity": l,
         "angle_h_after_affine": ang_h,
         "angle_v_after_affine": ang_v,
-        "used_vertical_vp": bool(use_vertical_vp),
+        "used_vertical_vp": False,
     }
     return H, info
 
