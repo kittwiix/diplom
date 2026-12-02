@@ -142,15 +142,12 @@ public final class ShelfRect {
         int outW = Math.max(1, (int) Math.round(spanX * sc));
         int outH = Math.max(1, (int) Math.round(spanY * sc));
 
-        // ПРОТОТИП: чёрные углы оставляем специально — по ним видно, что кадр повёрнут
-        // и что часть исходника вышла за пределы прямоугольника.
-        if (BuildFlags.CROP_VALID) {
-            int[] rect = largestInscribedRect(hf, w, h, outW, outH);
-            if (rect != null) {
-                hf = Geo.mul(Geo.translation(-rect[0], -rect[1]), hf);
-                outW = rect[2] - rect[0];
-                outH = rect[3] - rect[1];
-            }
+        // обрезаем пустые (чёрные) углы: максимальный вписанный прямоугольник
+        int[] rect = largestInscribedRect(hf, w, h, outW, outH);
+        if (rect != null) {
+            hf = Geo.mul(Geo.translation(-rect[0], -rect[1]), hf);
+            outW = rect[2] - rect[0];
+            outH = rect[3] - rect[1];
         }
 
         double acc = 0.0;

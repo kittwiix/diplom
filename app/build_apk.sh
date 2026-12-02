@@ -1,48 +1,25 @@
 #!/usr/bin/env bash
 # Сборка APK без Gradle: aapt2 -> javac -> d8 -> zipalign -> apksigner
-# Запуск из папки app:  ./build_apk.sh [proto|crop]
+# Запуск из папки app:  ./build_apk.sh
 set -euo pipefail
 
-VARIANT="${1:-proto}"
 SDK="${ANDROID_SDK:-C:/Users/Panart/Android/Sdk}"
 BT="$SDK/build-tools/34.0.0"
 JAR="$SDK/platforms/android-34/android.jar"
 APP="$(cd "$(dirname "$0")" && pwd)"
 B="$APP/build/apk"
-
-if [ "$VARIANT" = "crop" ]; then
-    MANIFEST="$APP/AndroidManifest-crop.xml"
-    OUT="$B/ShelfRect_crop.apk"
-    CROP=true
-else
-    MANIFEST="$APP/AndroidManifest.xml"
-    OUT="$B/ShelfRect.apk"
-    CROP=false
-fi
-WORK="$APP/build/$VARIANT"
+WORK="$APP/build/work"
 
 rm -rf "$WORK"
-mkdir -p "$WORK/gen" "$WORK/classes" "$WORK/dex" "$B" "$WORK/flags"
-
-cat > "$WORK/flags/BuildFlags.java" <<JEOF
-package com.example.shelfrect.rect;
-
-public final class BuildFlags {
-    public static final boolean CROP_VALID = $CROP;
-
-    private BuildFlags() {
-    }
-}
-JEOF
+mkdir -p "$WORK/gen" "$WORK/classes" "$WORK/dex" "$B"
 
 "$BT/aapt2.exe" compile --dir "$APP/res" -o "$WORK/res.zip"
 "$BT/aapt2.exe" link -o "$WORK/app-unsigned.apk" -I "$JAR" \
-    --manifest "$MANIFEST" -R "$WORK/res.zip" \
+    --manifest "$APP/AndroidManifest.xml" -R "$WORK/res.zip" \
     --java "$WORK/gen" --custom-package com.example.shelfrect --auto-add-overlay
 
-SRC=$(find "$WORK/gen" "$APP/src" -name "*.java" | grep -v "BuildFlags.java")
-javac --release 8 -encoding UTF-8 -classpath "$JAR" -d "$WORK/classes" $SRC \
-    "$WORK/flags/BuildFlags.java"
+javac --release 8 -encoding UTF-8 -classpath "$JAR" -d "$WORK/classes" \
+    $(find "$WORK/gen" "$APP/src" -name "*.java")
 
 "$BT/d8.bat" --release --lib "$JAR" --min-api 24 --output "$WORK/dex" \
     $(find "$WORK/classes" -name "*.class")
@@ -66,5 +43,5 @@ if [ ! -f "$KS" ]; then
 fi
 
 "$BT/apksigner.bat" sign --ks "$KS" --ks-pass pass:android --key-pass pass:android \
-    --out "$OUT" "$WORK/app-aligned.apk"
-echo "APK[$VARIANT]: $OUT"
+    --out "$B/ShelfRect.apk" "$WORK/app-aligned.apk"
+echo "APK: $B/ShelfRect.apk"

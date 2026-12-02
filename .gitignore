@@ -1,15 +1,14 @@
+# build artifacts and caches
 out/
 .vs/
 __pycache__/
 .pytest_cache/
 *.pyc
 
-# личные заметки и шпаргалки — не в git
-docs/SPEECH.md
-docs/CHEATSHEET.md
-
-# сборка Android
+# android
 app/build/
 *.keystore
 *.apk
-docs/ARCHITECTURE.md
+
+# personal notes (not in git)
+_notes/
