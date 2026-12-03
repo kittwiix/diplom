@@ -79,10 +79,10 @@ public class MainActivity extends Activity {
     }
 
     private void pick() {
-        Intent i = new Intent(Intent.ACTION_GET_CONTENT);
+        Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT);
         i.setType("image/*");
         i.addCategory(Intent.CATEGORY_OPENABLE);
-        startActivityForResult(Intent.createChooser(i, "Фото полки"), REQ_PICK);
+        startActivityForResult(i, REQ_PICK);
     }
 
 
